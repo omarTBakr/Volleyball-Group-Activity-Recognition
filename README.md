@@ -11,9 +11,9 @@ B8 (the best model) predicting held-out validation clips in the local FastAPI UI
 ## At a Glance
 
 - **Dataset**: 55 volleyball videos, 4,830 clips, two annotation levels — 8 group activities (scene-level) and 9 person actions (player-level).
-- **Baselines**: 8 progressively complex models (B1–B8) sharing one data loader, training driver, and evaluator — **all eight complete with results.** B8 (the full hierarchical model + team-split pooling) is the best, and clears the CVPR-2016 paper's 81.9%.
+- **Baselines**: 7 progressively complex models (B1 and B3–B8; the paper's B2 is skipped) sharing one data loader, training driver, and evaluator — **all complete with results.** The B9 control below makes eight. B8 (the full hierarchical model + team-split pooling) is the best, and clears the CVPR-2016 paper's 81.9%.
 - **Control experiment**: **B9** throws the whole hierarchy away — one YOLO26-x classifier on the raw frame, no player boxes, no LSTMs, no person labels. It lands within ~7 points of B8 while using *none* of the player annotations, which is the most interesting result in the project: see [B1–B8 vs. B9](#b1b8-vs-b9-what-the-hierarchy-buys).
-- **Stack**: PyTorch + Hydra config + TensorBoard logging; **AdamW** optimizer; shared `Trainer` (one stage per call) and central batch unpackers; multi-GPU via `nn.DataParallel`; Kaggle dual-T4 ready.
+- **Stack**: PyTorch + Hydra config + TensorBoard logging; **SGD** (reported B1–B6 runs, B7 Stage B) and **AdamW** (B7 Stage A, B8) optimizers; shared `Trainer` (one stage per call) and central batch unpackers; multi-GPU via `nn.DataParallel`; Kaggle dual-T4 ready.
 - **Paper**: Ibrahim et al., *A Hierarchical Deep Temporal Model for Group Activity Recognition*, CVPR 2016 (+ journal extension, arXiv:1607.02643).
 - **Full write-up**: [`reports/report.pdf`](reports/report.pdf) — the LaTeX report with per-baseline analysis and confusion-matrix figures.
 - **Demo**: B8 served through a local FastAPI UI and a public Hugging Face Space; recordings in [Demo](#demo).
@@ -110,7 +110,7 @@ uv run python -m utils.yolo_probe --task classify --imgsz 224 --nc 8   # largest
 uv run python models/baseline9.py                                      # train (reads the probe report if MODEL/BATCH are blank)
 ```
 
-Hyperparameters live in `configs/baseline{1,3,4,5,6,7,8}.yaml` (Hydra). All baselines share `utils/trainer.py` (a `Trainer` that runs one stage per `run_stage` call — staged baselines call it 2–3 times) and the central batch unpackers in `src/data/unpackers.py`; optimizers are **AdamW**. Per-epoch metrics are written to `logs/<baseline>/runN.json` and a TensorBoard event file under `logs/<baseline>/tensorboard/runN/`.
+Hyperparameters live in `configs/baseline{1,3,4,5,6,7,8}.yaml` (Hydra). All baselines share `utils/trainer.py` (a `Trainer` that runs one stage per `run_stage` call — staged baselines call it 2–3 times) and the central batch unpackers in `src/data/unpackers.py`; the current code and configs use **AdamW**, but the reported B1–B6 runs and B7's Stage B were trained with SGD (see each baseline's table). Per-epoch metrics are written to `logs/<baseline>/runN.json` and a TensorBoard event file under `logs/<baseline>/tensorboard/runN/`.
 
 ### 5. Evaluate a Trained Checkpoint
 
@@ -473,7 +473,7 @@ Per-class, B6 is strong on the acting-player activities — spike F1 hits **0.86
 | Scene LSTM₂ | hidden 512; input = pooled scene seq (2048 for concat pool) |
 | Scene fusion | `Conv1d(512→256, k=18) → BN → ReLU → Conv1d(256→128, k=1) → BN` → 128-dim summary |
 | MLP head | `Linear(128, 512) → LN → ReLU → Drop(0.2) → Linear(512, 256) → LN → ReLU → Drop(0.2) → Linear(256, 8)` |
-| Optimizer | **AdamW** (Stage A 1e-3; Stage-B probe 1e-3; fine-tune player 1e-4 / scene 1e-3) |
+| Optimizer (run 3) | Stage A: **AdamW**, lr 1e-3. Stage B: probe lr 1e-2, then fine-tune with **SGD** (momentum 0.9, Nesterov), player 1e-3 / scene 1e-2. The current config uses AdamW. |
 | Stage B | 10-epoch probe → 50-epoch joint fine-tune, CosineAnnealingLR |
 | Batch | effective 8 = micro 4 × 2 gradient-accumulation steps |
 
@@ -526,11 +526,11 @@ Team membership comes from the data loader in **team mode** (`with_teams=True`):
 <details>
 <summary><b>Hyperparameters</b> (<code>configs/baseline8.yaml</code>)</summary>
 
-Identical to B7, except the per-frame pooling is **per-team** and the scene vector doubles:
+The architecture is identical to B7, except the per-frame pooling is **per-team** and the scene vector doubles:
 
 | Hyperparameter | Value |
 |---|---|
-| Everything | as B7 (`configs/baseline8.yaml`) |
+| Everything else | as B7's current config (`configs/baseline8.yaml`), with AdamW in both stages and the `baseline3_stage_a_run3` backbone |
 | Loader | `with_teams=True` → emits `team_ids` per player |
 | Per-team pool | max / mean / **concat** → team_width = 2·H1 or 4·H1 |
 | Scene vector | concat of the two teams → LSTM₂ input = 4·H1 (max/mean) or **8·H1** (concat) |
@@ -552,7 +552,7 @@ The confusion matrix shows the **left/right confusion is fixed**. `r_winpoint`, 
 The two-phase Stage B again mattered, but note how strong team pooling is on its own: the **probe alone** (player LSTM₁ frozen) reached **0.826 val accuracy** — already above B7's fully-fine-tuned 0.68 — and the joint fine-tune lifted it to 0.84.
 
 > [!note]
-> **Ablation caveat:** B8 used the `baseline3_stage_a_run3` backbone while B7 used `run2` (a slightly weaker one, person-action val acc 70.4% vs 75.0%). So the +11.9 gain conflates team-split pooling with a better backbone. The pooling is clearly dominant — the paper's own team-pooling ablation is +11.6, and the probe-alone result isolates the effect — but a perfectly clean comparison would re-run B7 on `run3`.
+> **Ablation caveat:** B8 used the `baseline3_stage_a_run3` backbone while B7 used `run2` (a slightly weaker one, person-action val acc 70.4% vs 75.0%), and B8's Stage B used AdamW while B7's fine-tune used SGD. So the +11.9 gain conflates team-split pooling with a better backbone and a different optimizer. The pooling is clearly dominant — the paper's own team-pooling ablation is +11.6, and the probe alone already beats B7 — but a perfectly clean comparison would re-run B7 on `run3` with B8's optimizer settings.
 
 <details>
 <summary><b>Evaluation plots</b> (run 1)</summary>
