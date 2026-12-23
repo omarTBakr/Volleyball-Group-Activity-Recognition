@@ -150,9 +150,15 @@ Each baseline below follows the same template: **architecture → test metrics �
 
 **Two-stage training** (B3, B5, B6, B7, B8). **Stage A** pretrains the model on the **9 person-action** labels — representation learning that teaches the backbone/LSTM what players are doing. **Stage B** freezes (or, from B6 on, first freezes then fine-tunes) that model and trains a group head on the **8 scene classes**; the person labels are a means, the scene classifier is the goal.
 
+**Reading the network diagrams.** Each arrow is labelled with the shape of the tensor entering the next block. `B` = clips in the batch, `9` = frames per clip, `P` = player slots after padding (usually 12), `N` = real players in the batch. Blue: input/output · grey: frozen · yellow: pretrained, then fine-tuned · green: trained from scratch · white: no weights. B1, B4 and B9 have a single stage. Graphviz sources sit next to the images in `plots/architecture/`.
+
 ### Baseline 1 — Single-Frame Image Classifier
 
 **Single frame, no persons, no time** — the floor of the ladder. Fine-tunes a **ResNet-50** on the middle frame of each clip to predict the 8 group activities. Training uses **two phases**: a linear probe (head-only) followed by **partial fine-tuning** (layer3/4 + head) with differential learning rates and cosine annealing.
+
+**Network and tensor shapes**
+
+<p align="center"><img src="plots/architecture/baseline1_shapes.png" width="320" alt="Baseline 1 network with the tensor shape at each step"></p>
 
 <details>
 <summary><b>Architecture</b> (D2 diagram — click to enlarge)</summary>
@@ -203,6 +209,12 @@ A single frame with no person or temporal structure sets the floor for the ladde
 **First use of person crops — but no time.** A two-stage architecture. **Stage A** trains a **ResNet-50** end-to-end on individual **player crops** to classify the 9 person actions (`blocking`, `digging`, …, `waiting`). **Stage B** **freezes that backbone** (`fc = Identity`), pushes a clip's per-player crops through it to a `(P, 2048)` feature matrix, applies **concat max+mean pooling** across players → `(2 × 2048)`, and trains a small **MLP head** for the 8 group activities.
 
 The concat pool gives the head two complementary signals: max captures *"is any player exhibiting feature k strongly?"* and mean captures *"what's the typical team level of feature k?"*. Class-weighted CrossEntropy is used in both stages to counter the heavy `standing` skew in Stage A (~70% of all crops) and the rare `l/r_winpoint` classes (~2.5× rarer than `spike/pass/set`) in Stage B.
+
+**Network and tensor shapes**
+
+| Stage A: person actions (9 classes) | Stage B: group activity (8 classes) |
+|:---:|:---:|
+| <img src="plots/architecture/baseline3_stage_a_shapes.png" width="380" alt="Baseline 3 Stage A network with tensor shapes"> | <img src="plots/architecture/baseline3_stage_b_shapes.png" width="420" alt="Baseline 3 Stage B network with tensor shapes"> |
 
 <details>
 <summary><b>Architecture</b> (D2 diagram — click to enlarge)</summary>
@@ -259,6 +271,10 @@ Stage A reaches 70.4% best validation accuracy (macro F1 0.512) on the 9 person 
 
 **First use of time — but no persons.** Each clip's **9-frame window** goes through a **frozen** feature extractor (Baseline 1's fine-tuned backbone), giving a `(9, 2048)` sequence. A single-layer **LSTM** consumes it and its final hidden state is classified into the 8 group activities by an MLP head. Only the **LSTM + head train** (~5.4M params) — the backbone is frozen.
 
+**Network and tensor shapes**
+
+<p align="center"><img src="plots/architecture/baseline4_shapes.png" width="320" alt="Baseline 4 network with the tensor shape at each step"></p>
+
 <details>
 <summary><b>Architecture</b> (D2 diagram — click to enlarge)</summary>
 
@@ -309,6 +325,12 @@ Adding temporal context over B1's own features is worth **+3.5 accuracy points /
 ### Baseline 5 — Temporal Person-Level Model (Per-Player LSTM → Pool → MLP)
 
 **Persons AND time, at the player level.** A two-stage temporal extension of B3. **Stage A** feeds each player's 9-crop sequence through B3's **frozen** backbone and trains a **per-player LSTM** + head on the 9 person actions. **Stage B** freezes the Stage-A model, takes **one LSTM summary per player**, **pools across players** (masked concat, max ‖ mean), and trains an MLP for the 8 group activities. The pooling is **side-blind** — the root of the left/right winpoint confusion that surfaces here and persists through B7. Padded players are excluded from loss and pooling via the collate mask.
+
+**Network and tensor shapes**
+
+| Stage A: person actions (9 classes) | Stage B: group activity (8 classes) |
+|:---:|:---:|
+| <img src="plots/architecture/baseline5_stage_a_shapes.png" width="380" alt="Baseline 5 Stage A network with tensor shapes"> | <img src="plots/architecture/baseline5_stage_b_shapes.png" width="420" alt="Baseline 5 Stage B network with tensor shapes"> |
 
 <details>
 <summary><b>Architecture</b> (D2 diagram — click to enlarge)</summary>
@@ -363,6 +385,12 @@ The macro-F1 (0.619) nevertheless trails B4 (0.673), and the cause is a single f
 **Time at the scene level, plus the first skip connection.** B6 moves the temporal model from the player level (B5) to the **scene level**: each frame's crops go through B3's **frozen** backbone and are **max-pooled across players per frame** → a `(9, 2048)` scene sequence. A **scene-level LSTM** consumes it, and — instead of only the last hidden state — all 9 hidden states are concatenated **along time with a projection of the pooled features (skip connection)** → `(18, 512)`, which a **global-kernel Conv1d** collapses into a 128-dim clip summary.
 
 **Stage A** pretrains the LSTM + projection + Conv1d on the 9 person actions using single-player tracks (P=1, so the per-frame pooling is an identity). **Stage B** is two-phase, mirroring B1: a **linear probe** (temporal model frozen, MLP head only), then a **joint fine-tune** that unfreezes the LSTM/projection/Conv1d with differential learning rates. The ResNet extractor stays frozen throughout.
+
+**Network and tensor shapes**
+
+| Stage A: person actions (9 classes) | Stage B: group activity (8 classes) |
+|:---:|:---:|
+| <img src="plots/architecture/baseline6_stage_a_shapes.png" width="380" alt="Baseline 6 Stage A network with tensor shapes"> | <img src="plots/architecture/baseline6_stage_b_shapes.png" width="420" alt="Baseline 6 Stage B network with tensor shapes"> |
 
 <details>
 <summary><b>Architecture</b> (D2 diagram — click to enlarge)</summary>
@@ -422,6 +450,12 @@ Per-class, B6 is strong on the acting-player activities — spike F1 hits **0.86
 
 **Stage A** pretrains LSTM₁ + projection on the 9 person actions (P=1 tracks). **Stage B** is two-phase (mirroring B6): a probe with the player model frozen, then a joint fine-tune that unfreezes LSTM₁ + projection at a lower LR. Both stages select the best checkpoint on validation **accuracy**.
 
+**Network and tensor shapes**
+
+| Stage A: person actions (9 classes) | Stage B: group activity (8 classes) |
+|:---:|:---:|
+| <img src="plots/architecture/baseline7_stage_a_shapes.png" width="380" alt="Baseline 7 Stage A network with tensor shapes"> | <img src="plots/architecture/baseline7_stage_b_shapes.png" width="420" alt="Baseline 7 Stage B network with tensor shapes"> |
+
 <details>
 <summary><b>Architecture</b> (D2 diagram — click to enlarge)</summary>
 
@@ -475,6 +509,12 @@ What B7 still does **not** fix is the left/right confusion: it pools all players
 **B7 + team structure — the one thing every prior model ignores.** B8 is B7 with **one architectural change**: instead of pooling all ~12 players into a single scene vector (side-blind), **each team's players are pooled separately and the two team vectors concatenated**. This preserves *which side did what* — the signal every earlier baseline erases, and the direct fix for the dominant **left/right confusion** (winpoint, pass, set). **Both of B7's skip connections are kept unchanged**; only the scene vector doubles in width (LSTM₂ input → 4·H1 for max/mean, 8·H1 for concat).
 
 Team membership comes from the data loader in **team mode** (`with_teams=True`): the collate emits a per-player `team_ids` tensor (0 = left court side, 1 = right, −1 for padding), derived once per clip from box center-x ordering — the paper's method, applied as a fixed per-track label so it coexists with the track-consistency the LSTMs require. Uneven or zero-player teams are handled by masking (a missing team pools to a zero vector, no NaN).
+
+**Network and tensor shapes**
+
+| Stage A: person actions (9 classes) | Stage B: group activity (8 classes) |
+|:---:|:---:|
+| <img src="plots/architecture/baseline8_stage_a_shapes.png" width="380" alt="Baseline 8 Stage A network with tensor shapes"> | <img src="plots/architecture/baseline8_stage_b_shapes.png" width="420" alt="Baseline 8 Stage B network with tensor shapes"> |
 
 <details>
 <summary><b>Architecture</b> (D2 diagram — click to enlarge)</summary>
@@ -530,6 +570,10 @@ The two-phase Stage B again mattered, but note how strong team pooling is on its
 **The control experiment.** Every baseline from B3 onward is built on the paper's premise: group activity is a function of *what the individual players are doing*, so you need boxes, per-player tracks, person-action labels, and a hierarchy to pool them. B9 tests that premise by discarding all of it. One **YOLO26-x classifier** sees the whole 224×224 frame and predicts one of the 8 group activities directly. No detector head, no crops, no `team_ids`, no LSTM, no Stage A — and **not a single player annotation is read**. It is the "just throw a big pretrained model at it" answer, included precisely because it is the honest thing to compare the hierarchy against.
 
 Two pieces of plumbing make it fit the project. `utils/yolo_export.py` rewrites the same annotations into the ImageFolder layout Ultralytics needs (`<root>/<split>/<class>/*.jpg`), honouring the project's video split so the test set is the same 16 videos — and **warps frames to a square** rather than symlinking them, because Ultralytics' `Resize(shortest edge) + CenterCrop` would throw away 44% of the court width, and with 8 classes that come in left/right pairs the court width *is* the label. `utils/yolo_probe.py` walks the scale ladder (x → l → m → s → n) to find the largest architecture the GPU can train, then ladders the batch size for it, and writes a report `models/baseline9.py` reads automatically.
+
+**Network and tensor shapes**
+
+<p align="center"><img src="plots/architecture/baseline9_shapes.png" width="320" alt="Baseline 9 network with the tensor shape at each step"></p>
 
 <details>
 <summary><b>Hyperparameters</b> (constants at the top of <code>models/baseline9.py</code> — B9 has no Hydra config)</summary>

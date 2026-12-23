@@ -1,0 +1,9 @@
+digraph{rankdir=TB;nodesep=.35;ranksep=.27;node[shape=box,style="filled,rounded",fontname="Noto Sans",fontsize=11,margin="0.13,0.06",penwidth=1.2];edge[fontname="Noto Sans Mono",fontsize=10,color="#475569",fontcolor="#0f172a",arrowsize=.7]
+i[label=<<b>Player crops</b><br/><font point-size="9.5">middle frame, one crop per player</font>>,fillcolor="#e6efff",color="#1e40af"]
+r[label=<<b>ResNet-50</b><br/><font point-size="9.5">conv1 → layer1–4 → average pool</font>>,fillcolor="#fff1c9",color="#b45309"]
+h[label=<<b>Linear 2048 → 9</b>>,fillcolor="#d6f5dd",color="#15803d"]
+o[label=<<b>9 person actions</b><br/><font point-size="9.5">one per player</font>>,fillcolor="#e6efff",color="#1e40af"]
+i->r[label=" N × 3 × 224 × 224 "]
+r->h[label=" N × 2048 "]
+h->o[label=" N × 9 "]
+}
