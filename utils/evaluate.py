@@ -60,6 +60,14 @@ CLASS_NAMES: list[str] = [
 ]
 
 
+# B10 A, B and C: name of the model class in ``models/<baseline>.py``.
+B10_MODELS: dict[str, str] = {
+    "baseline10a": "PlayerAttentionClassifier",
+    "baseline10b": "TemporalAttentionClassifier",
+    "baseline10c": "AttentionPoolingClassifier",
+}
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 # 1. Model & Dataset Factory
 # ═════════════════════════════════════════════════════════════════════════════
@@ -458,10 +466,19 @@ def _build_model(baseline_name: str, cfg: DictConfig) -> nn.Module:
             dropout=cfg.stage_b.get("dropout", 0.3),
         )
 
+    if baseline_name in B10_MODELS:
+        from importlib import import_module
+
+        from models.baseline10_common import build_model, build_person
+
+        model_cls = getattr(import_module(f"models.{baseline_name}"), B10_MODELS[baseline_name])
+        person = build_person(_PENDING_CKPT["filename"], cfg, prefix="person.")
+        return build_model(model_cls, person, cfg)
+
     raise ValueError(
         f"Evaluation not implemented for baseline: '{baseline_name}'. "
         "Supported: baseline1, baseline3, baseline4, baseline5, baseline6, "
-        "baseline7, baseline8."
+        "baseline7, baseline8, baseline10a, baseline10b, baseline10c."
     )
 
 
@@ -479,7 +496,7 @@ def _dataset_kwargs_for(baseline_name: str, cfg: DictConfig) -> dict[str, Any]:
     if baseline_name in ("baseline5", "baseline6", "baseline7"):
         return {"full_image": False, "crop": True, "n_frames": cfg.get("n_frames", 9)}
 
-    if baseline_name == "baseline8":
+    if baseline_name == "baseline8" or baseline_name in B10_MODELS:
         # Team-split pooling needs team_ids → build the loader in team mode.
         return {"full_image": False, "crop": True,
                 "n_frames": cfg.get("n_frames", 9), "with_teams": True}
@@ -487,7 +504,7 @@ def _dataset_kwargs_for(baseline_name: str, cfg: DictConfig) -> dict[str, Any]:
     raise ValueError(
         f"Dataset config not defined for baseline: '{baseline_name}'. "
         "Supported: baseline1, baseline3, baseline4, baseline5, baseline6, "
-        "baseline7, baseline8."
+        "baseline7, baseline8, baseline10a, baseline10b, baseline10c."
     )
 
 
@@ -524,7 +541,7 @@ def _batch_unpack_for(baseline_name: str) -> BatchUnpack:
 
         return temporal_crop_unpack
 
-    if baseline_name == "baseline8":
+    if baseline_name == "baseline8" or baseline_name in B10_MODELS:
         # Team-split: forwards (crops, masks, team_ids); the 5-tuple team-mode
         # batch is required (temporal_crop_unpack here aliases group_team).
         from models.baseline8 import temporal_crop_unpack

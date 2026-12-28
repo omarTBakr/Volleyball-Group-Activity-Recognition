@@ -1,0 +1,12 @@
+defaults:
+  - baseline10
+  - _self_
+
+# B10 B — temporal attention: replaces scene LSTM 2 + Conv1d (width = lstm2.hidden_dim).
+attention:
+  heads: 8
+  dropout: 0.1
+
+hydra:
+  run:
+    dir: ./runs/baseline10b/${now:%Y-%m-%d}/${now:%H-%M-%S}

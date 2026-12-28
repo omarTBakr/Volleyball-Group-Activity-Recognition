@@ -1,0 +1,32 @@
+@startuml
+!include ../_style.iuml
+title B10 — feature cache and training
+
+actor Researcher as R
+participant "utils.cache_features" as C
+participant VolleyballDataset as D
+participant "Frozen ResNet-50" as B
+database "SSD cache" as K
+participant "models.baseline10a / b / c\n(shared: baseline10_common)" as M
+participant Trainer as T
+database saved_models as S
+R -> C : python -m utils.cache_features
+C -> S : load B8 Stage A backbone
+loop every clip
+  C -> D : player crops (4 jittered views for train)
+  C -> B : crops
+  B --> C : 2048 features per crop
+end
+C -> K : one shard per video
+R -> M : python -m models.baseline10a (or 10b, 10c)
+M -> S : load the trained B8 (Stage B checkpoint)
+M -> M : load_b8(): only the attention is new
+M -> K : open cached features
+M -> T : run_stage (warm-up, 10 epochs)\nB8 frozen, attention 1e-3
+T -> S : best checkpoint
+M -> S : reload the best warm-up epoch
+M -> M : set_trainable(B8)
+M -> T : run_stage (fine-tune, up to 50 epochs)\nB8 1e-5, attention 1e-4
+T -> S : best checkpoint
+M -> T : run_test (cached test features)
+@enduml

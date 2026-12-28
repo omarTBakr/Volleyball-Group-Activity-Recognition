@@ -1,0 +1,42 @@
+@startuml
+!include ../_style.iuml
+title Whole system
+
+abstract class BaseVolleyballDataset {
+  +mode, n_frames, crop, with_teams
+  +samples
+  +__getitem__(index)
+  #_load_image(video, clip, frame)
+  #_load_frame_index()
+}
+class "data_loader.VolleyballDataset" as L <<LMDB>>
+class "kaggle_data_loader.VolleyballDataset" as K <<disk>>
+BaseVolleyballDataset <|-- L
+BaseVolleyballDataset <|-- K
+
+class CachedFeatureDataset
+class "B1–B7 models" as M
+class "baseline8.GroupTemporalClassifier" as G
+class "baseline10a / 10b / 10c\nattention classifiers" as A
+class "baseline9 (YOLO classifier)" as Y
+class FeatureExtractor
+class Trainer
+class "utils.evaluate" as E <<module>>
+class "src.api.main" as F <<module>>
+G <|-- A
+M ..> FeatureExtractor : B4–B7
+G ..> FeatureExtractor
+M ..> K
+G ..> K
+A ..> CachedFeatureDataset
+CachedFeatureDataset ..> K
+Trainer ..> M : trains
+Trainer ..> G : trains
+Trainer ..> A : trains
+Trainer <.. Y : logs through
+E ..> M
+E ..> G
+E ..> A
+E ..> Y
+F ..> G : serves
+@enduml

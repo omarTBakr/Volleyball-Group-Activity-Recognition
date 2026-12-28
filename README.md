@@ -4,18 +4,19 @@ A deep learning pipeline for **group activity recognition** in volleyball videos
 
 [![Demo: B8 in the local FastAPI UI, then the Hugging Face Space](reports/demo/demo.gif)](reports/demo/demo_video.mp4)
 
-B8 (the best model) predicting held-out validation clips in the local FastAPI UI, then in the public Hugging Face Space. Click the animation for the MP4; details in [Demo](#demo).
+B8 (the deployed model) predicting held-out validation clips in the local FastAPI UI, then in the public Hugging Face Space. Click the animation for the MP4; details in [Demo](#demo).
 
 ---
 
 ## At a Glance
 
 - **Dataset**: 55 volleyball videos, 4,830 clips, two annotation levels — 8 group activities (scene-level) and 9 person actions (player-level).
-- **Baselines**: 7 progressively complex models (B1 and B3–B8; the paper's B2 is skipped) sharing one data loader, training driver, and evaluator — **all complete with results.** The B9 control below makes eight. B8 (the full hierarchical model + team-split pooling) is the best, and clears the CVPR-2016 paper's 81.9%.
-- **Control experiment**: **B9** throws the whole hierarchy away — one YOLO26-x classifier on the raw frame, no player boxes, no LSTMs, no person labels. It lands within ~7 points of B8 while using *none* of the player annotations, which is the most interesting result in the project: see [B1–B8 vs. B9](#b1b8-vs-b9-what-the-hierarchy-buys).
-- **Stack**: PyTorch + Hydra config + TensorBoard logging; **SGD** (reported B1–B6 runs, B7 Stage B) and **AdamW** (B7 Stage A, B8) optimizers; shared `Trainer` (one stage per call) and central batch unpackers; multi-GPU via `nn.DataParallel`; Kaggle dual-T4 ready.
+- **Baselines**: 7 progressively complex models (B1 and B3–B8; the paper's B2 is skipped) sharing one data loader, training driver, and evaluator — **all complete with results.** The B9 control below makes eight. B8 (the full hierarchical model + team-split pooling) is the best of them, and clears the CVPR-2016 paper's 81.9%.
+- **Extension**: **B10** puts attention on top of the trained B8. Self-attention between the players (B10 A) gives the best result in the project, **88.3%** in its best run: see [Baseline 10](#baseline-10--attention-on-top-of-b8).
+- **Control experiment**: **B9** throws the whole hierarchy away — one YOLO26-x classifier on the raw frame, no player boxes, no LSTMs, no person labels. It lands within ~7 points of B8 while using *none* of the player annotations, which is the most interesting result in the project: see [B1–B8 vs. B9](#b1b8-vs-b9--what-the-hierarchy-buys).
+- **Stack**: PyTorch + Hydra config + TensorBoard logging; **SGD** (reported B1–B6 runs, B7 Stage B) and **AdamW** (B7 Stage A, B8, B10) optimizers; shared `Trainer` (one stage per call) and central batch unpackers; multi-GPU via `nn.DataParallel`; Kaggle dual-T4 ready.
 - **Paper**: Ibrahim et al., *A Hierarchical Deep Temporal Model for Group Activity Recognition*, CVPR 2016 (+ journal extension, arXiv:1607.02643).
-- **Full write-up**: [`reports/report.pdf`](reports/report.pdf) — the LaTeX report with per-baseline analysis and confusion-matrix figures.
+- **Full write-up**: [`reports/report.pdf`](reports/report.pdf) — the LaTeX report with per-baseline analysis and confusion-matrix figures (covers B1–B9).
 - **Demo**: B8 served through a local FastAPI UI and a public Hugging Face Space; recordings in [Demo](#demo).
 
 ### Results Summary
@@ -28,15 +29,20 @@ B8 (the best model) predicting held-out validation clips in the local FastAPI UI
 | B5 | Per-player LSTM → pool summaries → MLP | 66.34% | 0.619 | 0.97 |
 | B6 | Pool players per frame → scene LSTM + skip Conv1d | 70.53% | 0.686 | 1.04 |
 | B7 | Hierarchical: player LSTM₁ → pool per frame → scene LSTM₂ (+ skips) | 73.75% | 0.701 | 0.89 |
-| **B8** | **B7 + team-split pooling (per-team, concat)** | **85.64%** | **0.855** | **0.51** |
+| B8 | B7 + team-split pooling (per-team, concat) | 85.64% | 0.855 | 0.51 |
 | B9 (per frame) | *Control:* one YOLO26-x classifier on the raw frame — no boxes, no LSTM | 78.86%† | 0.802 | — |
 | B9 (per clip) | Same checkpoint, 10 frames per clip combined by majority vote‡ | 80.33% | 0.817 | — |
+| **B10 A** | **B8 + self-attention between the players§** | **88.33%** | **0.883** | **0.49** |
+| B10 B | B8 with attention over the frames instead of LSTM₂ + Conv1d§ | 84.14% | 0.841 | 0.62 |
+| B10 C | B8 with attention pooling instead of max ‖ mean§ | 86.84% | 0.865 | 0.56 |
 
-**B8 leads by a wide margin** — team-split pooling adds **+11.9 accuracy / +0.154 macro-F1 over B7** and fixes the left/right confusion that limited every earlier model. Per-baseline architecture, hyperparameters, and analysis: [Baselines & Results](#baselines--results).
+**B10 A is the best model, and B8 the biggest single step** — team-split pooling adds **+11.9 accuracy / +0.154 macro-F1 over B7** and fixes the left/right confusion that limited every earlier model. Per-baseline architecture, hyperparameters, and analysis: [Baselines & Results](#baselines--results).
 
 † B9 is scored **per frame** (13,370 test frames), the others **per clip** (1,337 test clips), and B9 reports no test loss (a standalone Ultralytics `val()` returns accuracy only). Its best run reached **83.17% / 0.846**; the 78.86% row is the run whose checkpoint and plots are on disk. See [Baseline 9](#baseline-9--one-model-no-player-annotations) for why the comparison is still worth making.
 
 ‡ The same run-3 checkpoint re-scored per clip with `--clip-level` (1,337 clips, same unit as B1–B8): majority vote **80.33% / 0.817**, mean-softmax **80.18% / 0.816**. No retraining; plots in `plots/baseline9_clip_vote/` and `plots/baseline9_clip_mean/`. The clip-level row is the like-for-like comparison with B8. Test loss is still unavailable: the mean-probability NLL (1.47) is not comparable to the other baselines' cross-entropy.
+
+§ B10 A is the best run of 5 seeds; B and C are one seed each. B10 is scored on cached backbone features, where B8 itself scores **86.01% / 0.860**: that is the number to compare B10 with.
 
 ---
 
@@ -102,6 +108,15 @@ uv run python -m models.baseline7   # B7: Hierarchical LSTM₁→pool→LSTM₂ 
 uv run python -m models.baseline8   # B8: B7 + team-split pooling (needs baseline3_stage_a_run2.pt)
 ```
 
+B10 starts from the trained B8 (`baseline8_stage_a_run1.pt` and `baseline8_stage_b_run1.pt`) and trains on cached backbone features (about 5 GB in `~/.cache/volleyball_b10`; set `VB_CACHE_DIR` to move it). Checkpoints are not stored in this repository, so train B8 first if you do not have them:
+
+```bash
+uv run python -m utils.cache_features        # once, shared by the three variants
+uv run python -m models.baseline10a seed=44  # B10 A: attention between players (the best run)
+uv run python -m models.baseline10b          # B10 B: attention over the frames
+uv run python -m models.baseline10c          # B10 C: attention pooling
+```
+
 B9 is not Hydra-driven and does not use `VolleyballDataset` — Ultralytics classification wants an ImageFolder tree, so it gets exported first, and the model scale / batch size are **measured** rather than guessed:
 
 ```bash
@@ -110,7 +125,7 @@ uv run python -m utils.yolo_probe --task classify --imgsz 224 --nc 8   # largest
 uv run python models/baseline9.py                                      # train (reads the probe report if MODEL/BATCH are blank)
 ```
 
-Hyperparameters live in `configs/baseline{1,3,4,5,6,7,8}.yaml` (Hydra). All baselines share `utils/trainer.py` (a `Trainer` that runs one stage per `run_stage` call — staged baselines call it 2–3 times) and the central batch unpackers in `src/data/unpackers.py`; the current code and configs use **AdamW**, but the reported B1–B6 runs and B7's Stage B were trained with SGD (see each baseline's table). Per-epoch metrics are written to `logs/<baseline>/runN.json` and a TensorBoard event file under `logs/<baseline>/tensorboard/runN/`.
+Hyperparameters live in `configs/baseline{1,3,4,5,6,7,8,10,10a,10b,10c}.yaml` (Hydra). All baselines share `utils/trainer.py` (a `Trainer` that runs one stage per `run_stage` call — staged baselines call it 2–3 times) and the central batch unpackers in `src/data/unpackers.py`; the current code and configs use **AdamW**, but the reported B1–B6 runs and B7's Stage B were trained with SGD (see each baseline's table). Per-epoch metrics are written to `logs/<baseline>/runN.json` and a TensorBoard event file under `logs/<baseline>/tensorboard/runN/`.
 
 ### 5. Evaluate a Trained Checkpoint
 
@@ -123,6 +138,7 @@ uv run python -m utils.evaluate --model baseline6_stage_b_run2.pt   --baseline b
 uv run python -m utils.evaluate --model baseline7_stage_b_run3.pt   --baseline baseline7 --batch-size 4
 uv run python -m utils.evaluate --model baseline8_stage_b_run1.pt   --baseline baseline8 --batch-size 4
 uv run python -m utils.evaluate --model best.pt                     --baseline baseline9
+uv run python -m utils.evaluate --model baseline10a_stage_b_run4.pt --baseline baseline10a --batch-size 4
 uv run python -m utils.evaluate --model best.pt --baseline baseline9 --clip-level vote   # per-clip scoring (or: mean)
 ```
 
@@ -145,6 +161,9 @@ The ladder is a designed ablation — each rung isolates one component (person c
 | **B6** | ✅ Done | 9 frames (crops) | LSTM on pooled frames + skip Conv1d fusion | Max-pool per frame (frozen B3 features) | Conv1d summary → MLP (8 classes) |
 | **B7** | ✅ Done | 9 frames (crops) | LSTM₁ per player (+ feature-axis skip) + LSTM₂ (+ time-axis skip/Conv1d) | Pool per frame | LSTM₂ → 8 classes |
 | **B8** | ✅ Done | 9 frames (crops) | Same as B7 | **Team-split** pool per frame (per-team, concat) | LSTM₂ → 8 classes |
+| **B10 A** | ✅ Done | 9 frames (crops) | Same as B8 | **Self-attention between players**, then team-split pool | Same as B8 |
+| **B10 B** | ✅ Done | 9 frames (crops) | LSTM₁ per player + **attention over the frames** | Same as B8 | CLS token → 8 classes |
+| **B10 C** | ✅ Done | 9 frames (crops) | Same as B8 | **Attention pooling** per team | Same as B8 |
 
 Each baseline below follows the same template: **architecture → test metrics → analysis**, with hyperparameters and evaluation plots collapsed.
 
@@ -545,7 +564,7 @@ The architecture is identical to B7, except the per-frame pooling is **per-team*
 | Macro F1 | **0.855** |
 | Loss | **0.51** |
 
-**Analysis.** B8 is by far the **best model in the project** — **+11.9 accuracy / +0.154 macro-F1 over B7** (85.6% vs 73.8%), and it clears the CVPR-2016 paper's full model (81.9%). The single change from B7 — pooling each team separately instead of all players together — is responsible, and its effect is visible exactly where predicted.
+**Analysis.** B8 is by far the **best of B1–B9** — **+11.9 accuracy / +0.154 macro-F1 over B7** (85.6% vs 73.8%), and it clears the CVPR-2016 paper's full model (81.9%). The single change from B7 — pooling each team separately instead of all players together — is responsible, and its effect is visible exactly where predicted.
 
 The confusion matrix shows the **left/right confusion is fixed**. `r_winpoint`, which collapsed to ~0.08 recall in B5 and ~0.38 in B7 (47% of it predicted as `l_winpoint`), now sits at **0.86** with only 5% cross-side leak; `l_winpoint` reaches **0.83**. The l/r-pass swap (20–24% each way in B6/B7) is gone — both at **0.86–0.87**. Spike is near-perfect (**0.93 / 0.90**). What remains is *within-side* confusion (e.g. `l_set` → `l_spike` 12%), not left/right — the model now reliably knows which team acted.
 
@@ -620,6 +639,52 @@ That is exactly the trade the hierarchy makes explicit: **player crops buy resol
 
 </details>
 
+### Baseline 10 — Attention on Top of B8
+
+**What does attention add to the trained B8?** In B8 the players never see each other: each has its own LSTM₁ track, and pooling merges them. Each B10 variant changes **one part** of B8 into attention and keeps the rest:
+
+- **B10 A, player attention:** in every frame, the players attend to each other before the team pooling. A learned embedding marks each player's team. The block is residual and starts as an identity, so training starts exactly at B8.
+- **B10 B, temporal attention:** a Transformer layer over the 9 frames, read out by a CLS token, replaces LSTM₂, its skip and the Conv1d.
+- **B10 C, attention pooling:** two learned queries per team replace max ‖ mean.
+
+**Network and tensor shapes** (yellow: loaded from the trained B8, then fine-tuned · green: new)
+
+| B10 A: player attention | B10 B: temporal attention | B10 C: attention pooling |
+|:---:|:---:|:---:|
+| <img src="plots/architecture/baseline10a_shapes.png" width="280" alt="Baseline 10 A network with tensor shapes"> | <img src="plots/architecture/baseline10b_shapes.png" width="280" alt="Baseline 10 B network with tensor shapes"> | <img src="plots/architecture/baseline10c_shapes.png" width="280" alt="Baseline 10 C network with tensor shapes"> |
+
+<details>
+<summary><b>Hyperparameters</b> (<code>configs/baseline10.yaml</code>, <code>baseline10{a,b,c}.yaml</code>)</summary>
+
+| Hyperparameter | Value |
+|---|---|
+| Starting point | the complete trained B8 (`baseline8_stage_b_run1.pt`); only the attention is new |
+| Phase 1: warm-up | 10 epochs, B8 frozen, attention lr 1e-3 |
+| Phase 2: fine-tune | up to 50 epochs from the best warm-up epoch; B8 lr 1e-5, attention lr 1e-4, both cosine → 1e-6 |
+| Early stopping | patience 15, on validation accuracy |
+| Always frozen | ResNet-50, Stage A's action head, BatchNorm statistics |
+| Optimizer / batch | AdamW, weight decay 5e-4 / 8 (micro-batches of 4) |
+| Input | cached backbone features; 4 colour-jittered copies per training clip |
+| Attention size | A: 256 wide, 4 heads · B: 512 wide, 8 heads · C: 2 queries |
+
+</details>
+
+#### Test Metrics
+
+| Model | Accuracy | Macro F1 | Loss |
+|---|---:|---:|---:|
+| B8 on the same features | 86.01% | 0.860 | 0.52 |
+| **B10 A** (run 4, best of 5 seeds) | **88.33%** | **0.883** | **0.49** |
+| B10 B (run 2, one seed) | 84.14% | 0.841 | 0.62 |
+| B10 C (run 2, one seed) | 86.84% | 0.865 | 0.56 |
+
+**Analysis.** **Letting the players attend to each other gives the best model in the project.** B10 A's best run is **+2.3 points** over B8 on the same features, and all five seeds beat B8 (every run is in `logs/baseline10a/`). C's gain is 11 clips out of 1,337, which is within noise. B is probably worse than B8: it throws away the trained LSTM₂ and Conv1d and has to learn the scene model again from 2,152 clips.
+
+The **starting point mattered**. A first attempt (run 1 of each variant) reused only B8's player LSTM₁ and trained the scene modules from scratch next to the attention; all three ended below B8 (83.8%, 79.7% and 83.8%). Starting from the complete B8, warming up the attention alone and then fine-tuning B8 very slowly fixed that.
+
+> [!note]
+> **What this does not show.** B8 was not given the same extra fine-tuning *without* attention, so part of the gain may come from the fine-tuning itself. All runs start from one B8 checkpoint. And B10 still overfits: training accuracy reaches about 98–99%.
+
 ---
 
 ### B1–B8 vs. B9 — What the Hierarchy Buys
@@ -635,7 +700,7 @@ That is exactly the trade the hierarchy makes explicit: **player crops buy resol
 | Worst failure | *(fixed in B8)* left/right side confusion | set ↔ pass **within** a side (0.17–0.23) |
 | Code | ~500 lines + shared loader/trainer | ~330 lines, one `model.train()` call |
 
-**The honest reading.** B8 wins — by 6.8 points on its best-run comparison, ~2.5 points if you compare B9's best run — and it wins on the metric that matters, macro F1 (0.855 vs 0.846 at best). But it needs the *entire* annotation stack to do it: every player box, every track, 9 person-action labels, and a court-side assignment, plus a three-stage training schedule and a pretrained person backbone. B9 needs a directory of JPEGs sorted into 8 folders.
+**The honest reading** (B10 A, which came later, widens the gap further). B8 wins — by 6.8 points on its best-run comparison, ~2.5 points if you compare B9's best run — and it wins on the metric that matters, macro F1 (0.855 vs 0.846 at best). But it needs the *entire* annotation stack to do it: every player box, every track, 9 person-action labels, and a court-side assignment, plus a three-stage training schedule and a pretrained person backbone. B9 needs a directory of JPEGs sorted into 8 folders.
 
 So the hierarchy is worth roughly **+3 to +7 accuracy points** — real, reproducible, and consistent with the paper's own ablations — but it is not the difference between working and not working, and a project that has only scene labels is not stuck. The more useful conclusion is *where* the gap lives: B9's error budget is dominated by set↔pass confusion that a full-frame model at 224² physically cannot resolve, which says the player crops are earning their keep on **action resolution**, not on scene understanding. A B9 variant at higher `imgsz`, would close part of the gap — and both are cheaper than the annotation pipeline. A clip-level majority vote over its 10 frames per clip (now implemented as `--clip-level`) was the free fix, and it turned out to be small: **78.86% → 80.33%**, so against B8's 85.64% the like-for-like gap is **~5.3 points**, not the ~7 the per-frame number suggested.
 
@@ -796,6 +861,8 @@ Project1/
 │   ├── baseline6.yaml           # Hydra config for B6
 │   ├── baseline7.yaml           # Hydra config for B7
 │   ├── baseline8.yaml           # Hydra config for B8
+│   ├── baseline10.yaml          # Shared by B10 A, B and C
+│   ├── baseline10{a,b,c}.yaml   # Attention size of each B10 variant
 │   └── transforms/
 │       ├── default_transforms.yaml  # FULL-FRAME baselines (B1, B4): 224×224 warp
 │       └── crop_transforms.yaml     # CROP baselines (B3, B5–B8): 224×224 warp
@@ -820,14 +887,19 @@ Project1/
 │   ├── baseline5.py             # B5: Per-player LSTM → pooled group head (✅ done)
 │   ├── baseline6.py             # B6: Pooled-scene LSTM + skip Conv1d (✅ done)
 │   ├── baseline7.py             # B7: hierarchical two-LSTM + skips (✅ done — 73.8%)
-│   ├── baseline8.py             # B8: B7 + team-split pooling (✅ done — best, 85.6%)
-│   └── baseline9.py             # B9: single YOLO classifier, no annotations (✅ done — 78.9%)
+│   ├── baseline8.py             # B8: B7 + team-split pooling (✅ done — 85.6%, deployed in the demo)
+│   ├── baseline9.py             # B9: single YOLO classifier, no annotations (✅ done — 78.9%)
+│   ├── baseline10_common.py     # B10: loads the trained B8, two-phase training
+│   ├── baseline10a.py           # B10 A: attention between players (✅ done — best, 88.3%)
+│   ├── baseline10b.py           # B10 B: attention over the frames (✅ done — 84.1%)
+│   └── baseline10c.py           # B10 C: attention pooling (✅ done — 86.8%)
 │
 ├── utils/
 │   ├── utility.py               # Epoch driver + class-weight tools + checkpoint I/O
 │   ├── trainer.py               # Shared Trainer: one stage per run_stage(); log_epoch/record_test are the log sink B9 reuses
 │   ├── featureExtractor.py      # Frozen CNN feature extractor (ImageNet or B1 checkpoint)
 │   ├── evaluate.py              # Post-training evaluation + plots (all baselines, incl. B9's YOLO path)
+│   ├── cache_features.py        # B10: cache the frozen backbone's features
 │   ├── plotting.py              # Confusion matrix, PR curves, mAP
 │   ├── yolo_export.py           # B9: frames → Ultralytics ImageFolder tree (square-warped)
 │   ├── yolo_probe.py            # B9: largest model scale + batch this GPU can train
@@ -838,6 +910,8 @@ Project1/
 │   ├── report.tex               # LaTeX report
 │   ├── figures/                 # Report figures (incl. demo thumbnail)
 │   └── demo/                    # FastAPI UI + HF Space recordings (GIFs, MP4)
+│
+├── software_engineering/        # PlantUML user stories, use case, sequence and class diagrams
 │
 ├── DataSet/                     # Raw data (not tracked in git)
 ├── saved_models/                # Model checkpoints (.pt)

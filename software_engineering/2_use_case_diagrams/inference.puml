@@ -1,0 +1,19 @@
+@startuml
+!include ../_style.iuml
+title Inference — use cases
+
+left to right direction
+actor Visitor as V
+rectangle "FastAPI service" {
+  usecase "Predict a random validation clip" as R
+  usecase "Predict a chosen clip" as C
+  usecase "Get the annotated GIF or MP4" as G
+  usecase "Run B8" as B
+}
+V --> R
+V --> C
+V --> G
+R ..> B : <<include>>
+C ..> B : <<include>>
+G ..> B : <<include>>
+@enduml

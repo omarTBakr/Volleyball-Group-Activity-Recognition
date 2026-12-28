@@ -1,0 +1,49 @@
+@startuml
+!include ../_style.iuml
+title B8 and B10 models
+
+class FeatureExtractor {
+  +feature_dim
+  +forward(images)
+}
+class "baseline8.PersonTemporalLSTM" as P {
+  +lstm1, project, action_head
+  +forward_player_sequences(crops or feats)
+}
+class "baseline8.GroupTemporalClassifier" as G {
+  +lstm2, scene_project, conv_projection
+  +classifier
+  +unfreeze_player_temporal()
+  +forward(crops, masks, team_ids)
+  #_player_sequences(crops, masks, team_ids)
+  #_pool_players(repr, mask)
+  #_summarize_scene(scene)
+}
+class "baseline10_common.B8AttentionClassifier" as BA {
+  +train(mode): BatchNorm stays in eval
+}
+class "baseline10a.PlayerAttentionClassifier" as A {
+  #_player_sequences(x, masks, team_ids)
+}
+class "baseline10b.TemporalAttentionClassifier" as B {
+  #_summarize_scene(scene)
+}
+class "baseline10c.AttentionPoolingClassifier" as C {
+  #_pool_players(repr, mask)
+}
+class PlayerAttention
+class TemporalAttention
+class AttentionPooling {
+  +weights(x, mask)
+}
+P *-- FeatureExtractor : frozen
+G *-- P
+G <|-- BA
+BA <|-- A
+BA <|-- B
+BA <|-- C
+A *-- PlayerAttention
+B *-- TemporalAttention
+C *-- AttentionPooling
+note bottom of TemporalAttention : Replaces lstm2, scene_project\nand conv_projection
+@enduml

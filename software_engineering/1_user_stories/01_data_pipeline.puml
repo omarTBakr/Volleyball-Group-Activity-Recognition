@@ -1,0 +1,34 @@
+@startuml
+!include ../_style.iuml
+title Epic 1 — Data pipeline
+
+rectangle "Data pipeline" {
+  card US0 [
+    **US-1.1  Prepare the dataset once**
+    As a //researcher//, I want annotations parsed and frames packed by scripts,
+    so that every baseline reads the same data.
+    ----
+    * One master JSON and pickle hold boxes, tracks and scene labels.
+    * Each script skips work whose output already exists.
+  ]
+  card US1 [
+    **US-1.2  One loader for every baseline**
+    As a //researcher//, I want one dataset class with constructor flags,
+    so that a new baseline needs no data code.
+    ----
+    * Full frame or player crops, 1 or 9 frames, optional team ids.
+    * Padded players are marked by a mask.
+  ]
+  card US2 [
+    **US-1.3  Cache frozen features**
+    As a //researcher//, I want backbone features stored once on the SSD,
+    so that Stage B does not re-read frames every epoch.
+    ----
+    * One shard per video; an interrupted run resumes.
+    * Train clips hold several colour-jittered views.
+    * B8 scored on cached features reproduces its published accuracy.
+  ]
+  US0 -[hidden]down- US1
+  US1 -[hidden]down- US2
+}
+@enduml

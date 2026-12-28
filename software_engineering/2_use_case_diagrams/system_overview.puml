@@ -1,0 +1,24 @@
+@startuml
+!include ../_style.iuml
+title System overview — use cases
+
+left to right direction
+actor Researcher as R
+actor Visitor as V
+rectangle "Volleyball activity recognition" {
+  usecase "Prepare dataset" as D
+  usecase "Train baseline B1, B3–B9" as T
+  usecase "Train attention variant\nB10 A / B / C" as A
+  usecase "Cache backbone features" as C
+  usecase "Evaluate checkpoint" as E
+  usecase "Inspect runs in TensorBoard" as I
+  usecase "Predict a clip" as P
+}
+R --> D
+R --> T
+R --> A
+R --> E
+R --> I
+V --> P
+A ..> C : <<include>>
+@enduml

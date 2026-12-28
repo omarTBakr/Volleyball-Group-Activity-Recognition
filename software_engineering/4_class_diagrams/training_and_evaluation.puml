@@ -1,0 +1,31 @@
+@startuml
+!include ../_style.iuml
+title Training and evaluation
+
+class Trainer {
+  +global_epoch
+  +run_stage(model, loaders, optimizer, ...)
+  +run_test(model, test_loader, ...)
+  +log_epoch(record)
+  +record_test(...)
+  +{static} next_run_id(baseline)
+}
+class "utils.utility" as U <<module>> {
+  train_one_epoch()
+  validate_one_epoch()
+  test_one_epoch()
+  save_model() / load_model()
+}
+class "utils.evaluate" as E <<module>> {
+  evaluate(model, baseline)
+}
+class "utils.plotting" as P <<module>>
+class "utils.load_model_config" as C <<module>> {
+  build_transforms(cfg)
+  build_scheduler(optimizer, cfg)
+}
+Trainer ..> U
+E ..> U : load_model
+E ..> P
+E ..> C
+@enduml

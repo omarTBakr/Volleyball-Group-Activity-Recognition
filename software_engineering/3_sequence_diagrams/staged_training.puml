@@ -1,0 +1,29 @@
+@startuml
+!include ../_style.iuml
+title Two-stage training (B5–B8)
+
+actor Researcher as R
+participant "models.baselineN" as M
+participant VolleyballDataset as D
+participant Trainer as T
+database saved_models as S
+R -> M : python -m models.baselineN
+M -> D : 9-frame player crops
+M -> S : load frozen B3 backbone
+group Stage A: 9 person actions
+  M -> T : run_stage
+  T -> S : best Stage A checkpoint
+end
+M -> S : reload best Stage A
+group Stage B: 8 group activities
+  alt B5
+    M -> T : run_stage (player model frozen)
+  else B6–B8
+    M -> T : run_stage (probe, pretrained part frozen)
+    M -> M : unfreeze pretrained temporal part
+    M -> T : run_stage (joint fine-tune)
+  end
+  T -> S : best Stage B checkpoint
+end
+M -> T : run_test(best checkpoint)
+@enduml

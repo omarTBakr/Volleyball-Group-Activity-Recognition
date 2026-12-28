@@ -1,0 +1,29 @@
+@startuml
+!include ../_style.iuml
+title Epic 2 — Training the baselines
+
+rectangle "Training the baselines" {
+  card US0 [
+    **US-2.1  Train a baseline from a config**
+    As a //researcher//, I want one command per baseline,
+    so that runs are repeatable.
+    ----
+    * Hydra YAML holds the hyperparameters and the seed.
+    * The best checkpoint is chosen on validation, never on test.
+    * Early stopping ends a stage that no longer improves.
+  ]
+  card US1 [
+    **US-2.2  Compare attention with B8**
+    As a //researcher//, I want three variants that each change one part of B8,
+    so that a change in accuracy has one cause.
+    ----
+    * B10 A: players attend to each other.
+    * B10 B: attention over frames replaces LSTM 2 and Conv1d.
+    * B10 C: attention pooling replaces max and mean.
+    * All three start from the complete trained B8.
+    * The attention warms up with B8 frozen, then B8
+      is fine-tuned at a very small learning rate.
+  ]
+  US0 -[hidden]down- US1
+}
+@enduml

@@ -164,7 +164,8 @@ def group_team_unpack(batch):
     if not batch or len(batch) < 5:
         return None
     crops, group_labels, masks, team_ids = batch[0], batch[2], batch[3], batch[4]
-    if crops.dim() < 5 or crops.numel() == 0:
+    # 6-D crops, or B10's 4-D cached backbone features (B, T, P, D).
+    if crops.dim() < 4 or crops.numel() == 0:
         return None
     return (crops, masks, team_ids), group_labels
 

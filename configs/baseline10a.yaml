@@ -1,0 +1,13 @@
+defaults:
+  - baseline10
+  - _self_
+
+# B10 A — player attention: players attend to each other in each frame.
+attention:
+  dim: 256
+  heads: 4
+  dropout: 0.1
+
+hydra:
+  run:
+    dir: ./runs/baseline10a/${now:%Y-%m-%d}/${now:%H-%M-%S}

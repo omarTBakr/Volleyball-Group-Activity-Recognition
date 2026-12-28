@@ -1,0 +1,15 @@
+@startuml
+!include ../_style.iuml
+title Epic 4 — Inference and demo
+
+rectangle "Inference and demo" {
+  card US0 [
+    **US-4.1  Predict a clip**
+    As a //visitor//, I want to pick a validation clip and see the prediction,
+    so that I can judge the model myself.
+    ----
+    * The page shows the annotated clip, true label and 8 probabilities.
+    * The API returns the same result as JSON, GIF or MP4.
+  ]
+}
+@enduml

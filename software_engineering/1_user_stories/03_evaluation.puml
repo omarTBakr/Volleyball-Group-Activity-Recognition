@@ -1,0 +1,24 @@
+@startuml
+!include ../_style.iuml
+title Epic 3 — Evaluation
+
+rectangle "Evaluation" {
+  card US0 [
+    **US-3.1  Evaluate a checkpoint**
+    As a //researcher//, I want the same four plots for every baseline,
+    so that results are comparable.
+    ----
+    * Confusion matrix, classification report, PR curves, mAP and F1.
+    * The architecture is read from the checkpoint, not from the YAML.
+  ]
+  card US1 [
+    **US-3.2  Follow training**
+    As a //researcher//, I want per-epoch metrics in TensorBoard and JSON,
+    so that overfitting is visible early.
+    ----
+    * Scalars are grouped by stage.
+    * Hyperparameters and test metrics are logged per run.
+  ]
+  US0 -[hidden]down- US1
+}
+@enduml

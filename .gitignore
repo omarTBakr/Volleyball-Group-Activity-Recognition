@@ -97,3 +97,6 @@ space/clips/
 
 # Personal study notes, not part of the project.
 interview_questions.pdf
+
+# PlantUML jar downloaded by software_engineering/render.sh
+software_engineering/.tools/

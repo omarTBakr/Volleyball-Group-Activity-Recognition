@@ -35,9 +35,10 @@ if ON_KAGGLE:
 else:
     # ── Local paths ──────────────────────────────────────────────────────
 
-    # DATA_DIR                   = BASE_DIR / "DataSet"                       # HDD VERY SLOW
+    # Prefer the internal-SSD copy when it exists; otherwise use the copy in
+    # the repo (external HDD: complete, but very slow for random frame reads).
     NEW_PATH                   = Path("/home/omar/Code/deepLearningLive/Project1/DataSet") # SSD VERY FAST
-    DATA_DIR                   = NEW_PATH
+    DATA_DIR                   = NEW_PATH if NEW_PATH.is_dir() else BASE_DIR / "DataSet"
     MODEL_SAVE_DIR             = BASE_DIR / "saved_models"
     LOGS_DIR                   = BASE_DIR / "logs"
     MAIN_DATASET_DIR           = DATA_DIR / "volleyball_" / "videos"

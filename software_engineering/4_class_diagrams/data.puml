@@ -1,0 +1,30 @@
+@startuml
+!include ../_style.iuml
+title Data layer
+
+abstract class BaseVolleyballDataset {
+  +mode, n_frames, crop, with_teams
+  +samples
+  +__getitem__(index)
+  #_load_image(video, clip, frame)
+  #_load_frame_index()
+}
+class "data_loader.VolleyballDataset" as L <<LMDB>>
+class "kaggle_data_loader.VolleyballDataset" as K <<disk>>
+BaseVolleyballDataset <|-- L
+BaseVolleyballDataset <|-- K
+
+class CachedFeatureDataset {
+  +labels
+  +num_views
+  +__getitem__(i)
+}
+class collate_fn <<function>>
+class collate_features <<function>>
+class get_unpacker <<function>>
+BaseVolleyballDataset ..> collate_fn : batched by
+CachedFeatureDataset ..> collate_features : batched by
+CachedFeatureDataset ..> K : built from, by utils.cache_features
+collate_fn ..> get_unpacker : batch
+collate_features ..> get_unpacker : batch
+@enduml

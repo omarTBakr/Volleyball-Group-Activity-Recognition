@@ -1,0 +1,35 @@
+@startuml
+!include ../_style.iuml
+title Inference and API
+
+class "src.api.main" as A <<module>> {
+  /predict/random-validation
+  /predict/clip
+  /health
+}
+class PredictionResponse
+class PlayerBox
+class ClipRequest
+class ClipSample {
+  +gt_label
+}
+class "inference.b8" as B <<module>> {
+  load_b8(path, device)
+  predict_clip(...)
+}
+class "inference.sample" as S <<module>> {
+  random_validation_clip(seed)
+  find_clip(video, clip)
+}
+class "inference.render" as R <<module>> {
+  annotate_clip()
+  write_gif() / write_mp4()
+}
+A ..> B
+A ..> S
+A ..> R
+A ..> PredictionResponse
+A ..> ClipRequest
+PredictionResponse *-- PlayerBox
+S ..> ClipSample
+@enduml

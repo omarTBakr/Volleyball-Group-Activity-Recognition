@@ -1,0 +1,28 @@
+@startuml
+!include ../_style.iuml
+title Training and evaluation — use cases
+
+left to right direction
+actor Researcher as R
+rectangle "Training" {
+  usecase "Stage A: person actions" as SA
+  usecase "Stage B: group activity" as SB
+  usecase "Probe, then joint fine-tune" as PF
+  usecase "Cache backbone features" as C
+  usecase "Train B10 variant" as B10
+}
+rectangle "Evaluation" {
+  usecase "Score the test split" as S
+  usecase "Draw the four plots" as PL
+  usecase "Score B9 per clip" as B9
+}
+R --> SA
+R --> SB
+R --> B10
+R --> S
+SB ..> PF : <<include>>
+B10 ..> PF : <<include>>
+B10 ..> C : <<include>>
+S ..> PL : <<include>>
+B9 ..> S : <<extend>>
+@enduml

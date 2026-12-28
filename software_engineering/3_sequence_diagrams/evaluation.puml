@@ -1,0 +1,22 @@
+@startuml
+!include ../_style.iuml
+title Evaluating a checkpoint
+
+actor Researcher as R
+participant "utils.evaluate" as E
+database saved_models as S
+participant "models.baselineN" as M
+participant VolleyballDataset as D
+participant "utils.plotting" as P
+R -> E : evaluate(model file, baseline name)
+E -> S : read tensor shapes
+E -> M : build matching architecture
+E -> S : load weights
+loop test batches
+  E -> D : raw clips
+  E -> M : forward
+  M --> E : logits
+end
+E -> P : labels, predictions, scores
+P --> R : plots/<baseline>/ (4 plots)
+@enduml

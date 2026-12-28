@@ -188,8 +188,9 @@ class PersonTemporalLSTM(nn.Module):
         LSTM 1 runs over TIME independently for each player (weights shared,
         players folded into the batch). No pooling here — Stage B owns that.
         """
-        B, T, P, C, H, W = seqs.shape
-        feats = self.feature_extractor(seqs)                    # (B, T, P, D)
+        # B10 passes cached backbone features (B, T, P, D) instead of crops.
+        feats = self.feature_extractor(seqs) if seqs.dim() == 6 else seqs
+        B, T, P, _ = feats.shape
         feats = self.feature_dropout(feats)
 
         # Fold players into the batch so the LSTM sequence axis is time.
@@ -383,7 +384,7 @@ class GroupTemporalClassifier(nn.Module):
         """
         # No no_grad here: gradients must reach LSTM 1 + projection once they
         # are unfrozen. While frozen, requires_grad=False keeps it cheap.
-        repr_ = self.person.forward_player_sequences(crops)       # (B, T, P, 2·H1)
+        repr_ = self._player_sequences(crops, masks, team_ids)    # (B, T, P, 2·H1)
 
         # TEAM-SPLIT pooling: pool each team's players separately (padded slots
         # are excluded by masks; team_ids == -1 there is harmless), then
@@ -393,15 +394,24 @@ class GroupTemporalClassifier(nn.Module):
         left = self._pool_players(repr_, left_mask)               # (B, T, team_width)
         right = self._pool_players(repr_, right_mask)             # (B, T, team_width)
         scene = torch.cat([left, right], dim=-1)                  # (B, T, 2·team_width)
+        return self.classifier(self._summarize_scene(scene))
 
+    # The next two steps, and _pool_players, are what B10's variants override.
+    def _player_sequences(
+        self, crops: torch.Tensor, masks: torch.Tensor, team_ids: torch.Tensor,
+    ) -> torch.Tensor:
+        """Per-player representation of every frame → ``(B, T, P, 2·H1)``."""
+        return self.person.forward_player_sequences(crops)
+
+    def _summarize_scene(self, scene: torch.Tensor) -> torch.Tensor:
+        """``(B, T, 2·team_width)`` scene sequence → ``(B, H2//4)`` clip summary."""
         out2, (_, _) = self.lstm2(scene)                          # (B, T, H2)
         scene_projected = self.scene_project(scene)               # (B, T, H2)
 
         # Scene skip along TIME dim → (B, 2T, H2) → (B, H2, 2T)
         combined = torch.cat([out2, scene_projected], dim=1).permute(0, 2, 1)
 
-        summary = self.conv_projection(combined)                  # (B, H2//4)
-        return self.classifier(summary)
+        return self.conv_projection(combined)                     # (B, H2//4)
 
 
 # ══ 2. BATCH UNPACKERS ══

@@ -1,0 +1,30 @@
+@startuml
+!include ../_style.iuml
+title Whole system — from raw data to a prediction
+
+actor Researcher as R
+participant "Preparation scripts" as P
+database "Dataset" as D
+participant "models.baselineN" as M
+participant Trainer as T
+database "saved_models, logs" as S
+participant "utils.evaluate" as E
+participant "FastAPI service" as F
+actor Visitor as V
+R -> P : parse annotations, pack frames
+P -> D : master JSON, pickle, LMDB
+R -> M : train
+M -> D : read clips
+M -> T : run_stage (once per stage)
+T -> S : metrics, best checkpoint
+M -> T : run_test
+T -> S : test metrics
+R -> E : evaluate checkpoint
+E -> S : load weights
+E -> D : read test clips
+E --> R : metrics and plots
+V -> F : predict clip
+F -> S : load B8 (at startup)
+F -> D : read clip
+F --> V : activity, probabilities, video
+@enduml

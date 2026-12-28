@@ -1,0 +1,18 @@
+@startuml
+!include ../_style.iuml
+title Predicting a clip through the API
+
+actor Visitor as V
+participant "src.api.main" as A
+participant "inference.sample" as S
+participant "inference.b8" as B
+participant "inference.render" as R
+V -> A : GET /predict/random-validation/video
+A -> S : random_validation_clip(seed)
+S --> A : ClipSample (crops, frames, boxes, teams)
+A -> B : predict_clip
+B --> A : activity, probabilities
+A -> R : annotate_clip, write_gif
+R --> A : file
+A --> V : GIF
+@enduml

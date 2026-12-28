@@ -1,0 +1,56 @@
+defaults:
+  - _self_
+  # Crop-specific pipeline: warps tall player crops straight to 224×224.
+  - transforms: crop_transforms.yaml
+
+# Shared by B10 A, B and C: baseline10{a,b,c}.yaml inherit this file and add the
+# size of their attention block.
+
+# Stage B trains on cached backbone features (utils/cache_features.py): the
+# ResNet is frozen, so its output only depends on the input crop.
+cache_dir: ${oc.env:VB_CACHE_DIR,${oc.env:HOME}/.cache/volleyball_b10}
+train_views: 4         # colour-jittered copies per train clip; one drawn per epoch
+
+# Starting point: the complete trained B8 (LSTM 1, scene modules, classifier).
+# Only the attention is new.
+b8_checkpoint: "baseline8_stage_b_run1.pt"
+# Backbone of the feature cache; the same ResNet weights as in b8_checkpoint.
+stage_a_checkpoint: "baseline8_stage_a_run1.pt"
+
+# Batch layout as B8 (BatchNorm sees micro-batches of 4).
+batch_size: 8
+micro_batch_size: 4
+n_frames: 9
+num_workers: 4         # image loader (feature extraction / evaluation)
+
+lstm2:
+  hidden_dim: 512      # H2, as B8
+
+dropout: 0.3
+label_smoothing: 0
+
+# Phase 1 (warm-up): B8 frozen, only the attention trains, flat warmup_lr.
+# Phase 2 (fine-tune): B8 joins at a very small LR; cosine schedule on both.
+# The ResNet stays frozen in both phases.
+stage_b:
+  warmup_epochs: 10
+  warmup_lr: 1e-3         # attention, phase 1
+  num_epochs: 50
+  learning_rate: 1e-5     # B8 modules, phase 2
+  attention_lr: 1e-4      # attention, phase 2
+  weight_decay: 5e-4
+  hidden_dim: 512
+  dropout: 0.2
+  early_stopping_patience: 15
+  class_weighted_loss: true
+
+lr_scheduler:
+  name: CosineAnnealingLR
+  T_max: ${stage_b.num_epochs}
+  eta_min: 1e-6
+
+model:
+  name: "resnet50"
+
+device: cuda
+seed: 42

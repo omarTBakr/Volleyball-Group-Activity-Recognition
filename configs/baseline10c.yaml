@@ -1,0 +1,12 @@
+defaults:
+  - baseline10
+  - _self_
+
+# B10 C — attention pooling: replaces each team's max ‖ mean pooling.
+attention:
+  dim: 256
+  queries: 2             # keeps the width of max ‖ mean
+
+hydra:
+  run:
+    dir: ./runs/baseline10c/${now:%Y-%m-%d}/${now:%H-%M-%S}
