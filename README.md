@@ -108,13 +108,19 @@ uv run python -m models.baseline7   # B7: Hierarchical LSTM₁→pool→LSTM₂ 
 uv run python -m models.baseline8   # B8: B7 + team-split pooling (needs baseline3_stage_a_run2.pt)
 ```
 
-B10 starts from the trained B8 (`baseline8_stage_a_run1.pt` and `baseline8_stage_b_run1.pt`) and trains on cached backbone features (about 5 GB in `~/.cache/volleyball_b10`; set `VB_CACHE_DIR` to move it). Checkpoints are not stored in this repository, so train B8 first if you do not have them:
+B10 starts from the trained B8 (`baseline8_stage_a_run1.pt` and `baseline8_stage_b_run1.pt`) and trains on cached backbone features (about 5 GB in `~/.cache/volleyball_b10`; set `VB_CACHE_DIR` to move it). Checkpoints are not stored in the repository, so train B8 first if you do not have them:
 
 ```bash
 uv run python -m utils.cache_features        # once, shared by the three variants
 uv run python -m models.baseline10a seed=44  # B10 A: attention between players (the best run)
 uv run python -m models.baseline10b          # B10 B: attention over the frames
 uv run python -m models.baseline10c          # B10 C: attention pooling
+```
+
+To use the best model without training, download the B10 A weights from the [v1.0.0 release](https://github.com/omarTBakr/Volleyball-Group-Activity-Recognition/releases/tag/v1.0.0):
+
+```bash
+gh release download v1.0.0 --repo omarTBakr/Volleyball-Group-Activity-Recognition --pattern '*.pt' --dir saved_models
 ```
 
 B9 is not Hydra-driven and does not use `VolleyballDataset` — Ultralytics classification wants an ImageFolder tree, so it gets exported first, and the model scale / batch size are **measured** rather than guessed:
